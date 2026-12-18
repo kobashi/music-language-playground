@@ -1,107 +1,1435 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>小さな音楽言語プレイグラウンド</title>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>MIDIデバイス動作確認＋音楽言語プレイグラウンド</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#10131c;color:#eef1ff;margin:0;padding:24px;line-height:1.6}
-main{max-width:820px;margin:auto} h1{font-size:24px} .card{background:#1a1f30;border:1px solid #333b5c;border-radius:16px;padding:18px;margin:14px 0}
-textarea{width:100%;box-sizing:border-box;min-height:110px;background:#0b0e16;color:#b7ffd2;border:1px solid #3a456b;border-radius:10px;padding:12px;font:16px ui-monospace,monospace}
-button{background:#5b7cff;color:white;border:0;border-radius:999px;padding:10px 18px;margin:6px 6px 0 0;cursor:pointer;font-size:15px}
-button.sub{background:#2a3352} code{color:#ffd98a} #now{font:700 28px ui-monospace,monospace;min-height:42px;color:#8ef0b3}
-label{margin-right:14px} input[type=range]{vertical-align:middle}
-</style></head><body><main>
-<h1>🎹 小さな音楽言語プレイグラウンド</h1>
-<p>明日の「音楽言語設計」の前に、今日動いたmicroKEYと組み合わせて遊べる最小版。文字で書いたパターンを鳴らし、鍵盤で弾いた音も文字として取り込めます。</p>
-<div class="card">
-<div id="now">—</div>
-<textarea id="src">c5 e5 g5 e5 | a5 g5 e5 - | f5 a5 g5 e5 | d5 e5 c5 -</textarea>
-<div>
-<button id="play">▶ 再生 / 停止</button>
-<button class="sub" data-preset="c4 e4 g4 [c5 e5 g5] - g4 e4 c4 -">和音</button>
-<button class="sub" data-preset="c5*3 e5*2 g5 a5 g5*2 e5 - d5 e5 c5*4">繰り返し</button>
-<button class="sub" data-preset="[c4 e4 g4] - [f4 a4 c5] - [g4 b4 d5] - [c5 e5 g5] -">コード進行</button>
-</div>
-<p><label>テンポ <input id="tempo" type="range" min="60" max="180" value="112"> <span id="bpm">112</span> BPM</label>
-<label><input id="loop" type="checkbox" checked> ループ</label>
-<label><input id="record" type="checkbox"> 鍵盤入力を末尾に追加</label></p>
-</div>
-<div class="card">
-<button id="midi">MIDIキーボードを接続</button>
-<p id="midiStatus">未接続（Chromeのトップレベルページで開いてください。Space内ではWeb MIDIが止まります）</p>
-<h2>書き方</h2>
-<ul>
-<li><code>c5</code> <code>f#4</code> <code>bb3</code> … 音名＋オクターブ（省略時は4）</li>
-<li><code>-</code> 休符、<code>|</code> 小節線（無視）</li>
-<li><code>[c4 e4 g4]</code> 和音、<code>c5*3</code> 3回繰り返し</li>
-<li>1トークン＝8分音符。再生中でも書き換えると次のループから反映されます。</li>
-</ul>
-</div>
+  :root{
+    --bg:#edf0f3; --panel:#ffffff; --panel2:#f4f6f8; --ink:#16202b; --sub:#5b6b7a;
+    --line:#d5dde4; --accent:#0b7285; --accent-ink:#ffffff; --amber:#e8890c;
+    --good:#1c8a4d; --bad:#c92a2a; --warn:#b7791f;
+    --key-white:#fbfbf8; --key-white-line:#c9cfd4; --key-black:#1b2129;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#0f141b; --panel:#171e28; --panel2:#1d2632; --ink:#e8eef4; --sub:#9fb0c0;
+      --line:#2b3745; --accent:#22b8cf; --accent-ink:#062a30; --amber:#ffa94d;
+      --good:#51cf66; --bad:#ff8787; --warn:#ffd43b;
+      --key-white:#e9ebee; --key-white-line:#9aa3ab; --key-black:#0a0e13;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    line-height:1.55;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font:inherit;min-height:40px;cursor:pointer}
+  .wrap{max-width:1240px;margin:0 auto;padding:18px 16px 48px}
+  h1{font-size:clamp(22px,3.4vw,32px);margin:0;letter-spacing:.01em}
+  h2{font-size:16px;margin:0 0 12px}
+  .lede{color:var(--sub);margin:6px 0 0;font-size:14px;max-width:72ch}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;max-width:100%}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start;margin-top:14px}
+  .col{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+  .col>*{min-width:0;max-width:100%}
+  @media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+
+  /* status / connect */
+  .statusbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-top:16px}
+  .status-main{display:flex;gap:12px;align-items:center;min-width:min(100%,340px)}
+  .lamp{width:18px;height:18px;border-radius:50%;background:var(--warn);flex:none;box-shadow:0 0 0 5px color-mix(in srgb,var(--warn) 18%,transparent)}
+  .lamp.on{background:var(--good);box-shadow:0 0 0 5px color-mix(in srgb,var(--good) 18%,transparent)}
+  .lamp.err{background:var(--bad);box-shadow:0 0 0 5px color-mix(in srgb,var(--bad) 18%,transparent)}
+  .status-title{font-weight:700;font-size:17px}
+  .status-sub{color:var(--sub);font-size:13px}
+  .actions{display:flex;flex-wrap:wrap;gap:8px}
+  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;padding:8px 14px;font-weight:600}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);padding:10px 20px;font-size:16px}
+  .btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .env{font-family:var(--mono);font-size:12px;color:var(--sub);margin-top:12px;word-break:break-all}
+  .alert{display:none;margin-top:12px;border:1px solid var(--bad);border-radius:10px;padding:12px 14px;background:color-mix(in srgb,var(--bad) 7%,var(--panel))}
+  .alert.show{display:block}
+  .alert .a-title{font-weight:700;color:var(--bad)}
+  .alert pre{font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;word-break:break-word;margin:8px 0;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px}
+  .alert ul{margin:6px 0 0;padding-left:20px;font-size:13.5px}
+  .notice{display:none;margin-top:12px;border:1px solid var(--warn);border-radius:10px;padding:12px 14px;background:color-mix(in srgb,var(--warn) 8%,var(--panel));font-size:14px}
+  .notice.show{display:block}
+
+  /* reception monitor */
+  .rx{margin-top:14px}
+  .rx.rx-wait{border-color:var(--warn)}
+  .rx.rx-on{border-color:var(--good)}
+  .rx-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .rx-head h2{margin:0}
+  .rx-main{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:baseline;margin-top:10px}
+  .rx-count{font-family:var(--mono);font-size:clamp(30px,5vw,44px);font-weight:700;line-height:1.1}
+  .rx-count .unit{font-size:16px;color:var(--sub);font-weight:400}
+  .rx-state{font-weight:700;font-size:15px}
+  .rx-state.wait{color:var(--warn)} .rx-state.on{color:var(--good)}
+  .rx-last{font-family:var(--mono);font-size:13.5px;margin-top:10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;word-break:break-all}
+  .rx-ports{font-family:var(--mono);font-size:12.5px;color:var(--sub);margin-top:8px;word-break:break-all}
+  .rx-hint{display:none;margin-top:10px;font-size:13.5px}
+  .rx-hint.show{display:block}
+  .rx-hint ul{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;color:var(--sub)}
+  .rx-note{font-size:12.5px;color:var(--sub);margin-top:8px}
+
+  /* diagnostics */
+  .diag{margin-top:14px}
+  .diag-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .diag-head h2{margin:0}
+  .diag-summary{margin:12px 0 0;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:14px}
+  .diag-summary.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 7%,var(--panel))}
+  .diag-summary.good{border-color:var(--good);background:color-mix(in srgb,var(--good) 7%,var(--panel))}
+  .diag-summary.warn{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--panel))}
+  .diag-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 26px;margin:14px 0 0}
+  @media (max-width:700px){.diag-grid{grid-template-columns:minmax(0,1fr)}}
+  .diag-grid>div{min-width:0;border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent);padding-bottom:8px}
+  .diag-grid dt{font-size:12.5px;color:var(--sub)}
+  .diag-grid dd{margin:2px 0 0;font-family:var(--mono);font-size:13.5px;font-weight:700;word-break:break-all;white-space:pre-wrap}
+  .diag-grid dd.ok{color:var(--good)} .diag-grid dd.bad{color:var(--bad)} .diag-grid dd.warn{color:var(--warn)}
+  .diag-grid dd .note{display:block;font-family:var(--sans);font-weight:400;font-size:12.5px;color:var(--sub);margin-top:2px}
+  .diag-read{margin-top:14px;font-size:13.5px;color:var(--sub)}
+  .diag-read h3{font-size:13.5px;color:var(--ink);margin:0 0 6px}
+  .diag-read ul{margin:0;padding-left:20px;display:grid;gap:4px}
+  .diag-read code{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12.5px;color:var(--ink)}
+
+  /* readout */
+  .readout{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:baseline}
+  .readout .big{font-family:var(--mono);font-size:clamp(24px,4vw,38px);font-weight:700;line-height:1.15}
+  .readout .detail{font-family:var(--mono);font-size:14px;color:var(--sub)}
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+  @media (max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+  .stat .k{font-size:12px;color:var(--sub)}
+  .stat .v{font-family:var(--mono);font-size:19px;font-weight:700}
+
+  /* keyboard */
+  .kb-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .kb-head h2{margin:0}
+  .kb-scroll{overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--panel2);margin-top:12px;-webkit-overflow-scrolling:touch;max-width:100%;min-width:0}
+  .kb{position:relative;height:158px}
+  .key-w{position:absolute;top:0;height:158px;background:var(--key-white);border-right:1px solid var(--key-white-line);border-radius:0 0 4px 4px}
+  .key-w .lbl{position:absolute;bottom:5px;left:0;right:0;text-align:center;font-family:var(--mono);font-size:10px;color:#7a8794}
+  .key-b{position:absolute;top:0;height:98px;background:var(--key-black);border-radius:0 0 4px 4px;z-index:2}
+  .key-w.active{background:color-mix(in srgb,var(--amber) calc(var(--vel,0.6)*100%),var(--key-white))}
+  .key-b.active{background:color-mix(in srgb,var(--amber) calc(var(--vel,0.6)*100%),var(--key-black))}
+  .active-notes{font-family:var(--mono);font-size:13.5px;margin-top:10px;color:var(--sub);min-height:1.5em;word-break:break-word}
+  .active-notes b{color:var(--ink)}
+
+  /* indicators */
+  .meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px}
+  @media (max-width:560px){.meters{grid-template-columns:minmax(0,1fr)}}
+  .meter .m-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13.5px}
+  .meter .m-head .val{font-family:var(--mono);font-weight:700;font-size:15px}
+  .meter .m-note{font-size:12px;color:var(--sub)}
+  .track{position:relative;height:16px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;margin-top:6px;overflow:hidden}
+  .fill{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--accent);border-radius:8px;transition:width .05s linear}
+  .fill.vel{background:var(--amber)}
+  .track.bend .center{position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--sub);z-index:2}
+  .fill.bendfill{left:50%;width:0;background:var(--accent)}
+  .sustain-row{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .sustain-lamp{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:var(--panel2);flex:none}
+  .sustain-lamp.on{background:var(--amber);border-color:var(--amber);box-shadow:0 0 12px color-mix(in srgb,var(--amber) 70%,transparent)}
+  .sustain-text{font-family:var(--mono);font-weight:700}
+
+  /* devices */
+  .dev-group{margin-top:6px}
+  .dev-group h3{font-size:13px;color:var(--sub);margin:14px 0 8px;font-weight:700}
+  .dev-group h3:first-child{margin-top:0}
+  .dev{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--panel2)}
+  .dev .d-name{font-weight:700;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .badge{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid var(--line);color:var(--sub)}
+  .badge.connected{color:var(--good);border-color:var(--good)}
+  .badge.disconnected{color:var(--bad);border-color:var(--bad)}
+  .badge.open{color:var(--accent);border-color:var(--accent)}
+  .dev dl{display:grid;grid-template-columns:92px minmax(0,1fr);gap:2px 10px;margin:8px 0 0;font-size:12.5px}
+  .dev dt{color:var(--sub)}
+  .dev dd{margin:0;font-family:var(--mono);word-break:break-all}
+  .empty{color:var(--sub);font-size:13.5px;border:1px dashed var(--line);border-radius:10px;padding:12px}
+
+  /* checklist */
+  .check-progress{font-family:var(--mono);font-size:13px;color:var(--sub)}
+  ol.checks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+  ol.checks li{border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+  ol.checks button{width:100%;text-align:left;background:none;border:0;color:var(--ink);display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:10px}
+  .mark{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:14px;font-weight:700;color:transparent;margin-top:1px}
+  li.done .mark{background:var(--good);border-color:var(--good);color:#fff}
+  .c-body{min-width:0}
+  .c-title{font-weight:700;font-size:14.5px}
+  .c-desc{font-size:13px;color:var(--sub)}
+  .c-state{font-family:var(--mono);font-size:12px;color:var(--sub)}
+  li.done .c-state{color:var(--good);font-weight:700}
+
+  /* log */
+  .log-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .log-head h2{margin:0}
+  .log{font-family:var(--mono);font-size:12.5px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;margin-top:12px;height:340px;overflow-y:auto;padding:10px 12px}
+  .log .row{display:flex;gap:10px;padding:3px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);word-break:break-word}
+  .log .t{color:var(--sub);flex:none}
+  .log .kind{flex:none;font-weight:700;min-width:118px}
+  .log .kind.noteon{color:var(--amber)} .log .kind.cc{color:var(--accent)}
+  .log .kind.bend{color:var(--good)} .log .kind.sys{color:var(--sub)}
+  .log .src{color:var(--sub)}
+  .log-empty{color:var(--sub)}
+  @media (max-width:560px){.log .kind{min-width:96px}.log{height:300px}}
+
+  .help{font-size:13.5px;color:var(--sub)}
+  .help ul{margin:0;padding-left:20px;display:grid;gap:5px}
+  .help code{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12.5px;color:var(--ink)}
+  @media (prefers-reduced-motion:reduce){.fill{transition:none}}
+
+  /* music-language playground (integrated) */
+  #playground{margin-top:14px}
+  #playground .pg-now{font-family:var(--mono);font-size:clamp(24px,4vw,36px);font-weight:700;min-height:1.3em;color:var(--good)}
+  #playground textarea{width:100%;box-sizing:border-box;min-height:104px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;font:16px var(--mono);margin-top:10px}
+  #playground .pg-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+  #playground label{margin-right:14px;font-size:14px}
+  #playground input[type=range]{vertical-align:middle}
+  #playground code{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12.5px}
+  #playground .pg-note{font-size:13px;color:var(--sub);margin-top:10px}
+  #playground ul{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;font-size:13.5px;color:var(--sub)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>MIDIデバイス動作確認＋音楽言語プレイグラウンド</h1>
+  <p class="lede">Chrome の Web MIDI API で、接続した MIDI キーボード（KORG microKEY など）から届く信号をそのまま表示します。「MIDIに接続」を押して許可すると、鍵盤・ジョイスティック・サステインボタンの動きを実機で確かめられます。</p>
+
+  <section class="panel statusbar" aria-label="接続">
+    <div class="status-main">
+      <div class="lamp" id="lamp" aria-hidden="true"></div>
+      <div>
+        <div class="status-title" id="statusTitle">未接続</div>
+        <div class="status-sub" id="statusSub">下のボタンを押すと、ブラウザが MIDI へのアクセス許可を求めます。</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="connectBtn" type="button">MIDIに接続</button>
+      <button class="btn" id="soundBtn" type="button" aria-pressed="false">発音：OFF</button>
+      <button class="btn" id="demoBtn" type="button">表示テスト（疑似信号）</button>
+    </div>
+    <div style="flex-basis:100%">
+      <div class="alert" id="errorBox" role="alert">
+        <div class="a-title">接続に失敗しました</div>
+        <pre id="errorDetail"></pre>
+        <ul id="errorHints"></ul>
+      </div>
+      <div class="notice" id="noDeviceBox">
+        MIDI アクセスは許可されましたが、デバイスが見つかりません。microKEY が USB で接続され電源が入っているか確認してください。接続し直すと、この画面は自動で更新されます（再読み込み不要）。ほかの音楽アプリがデバイスを占有している場合は、そのアプリを閉じてから試してください。
+      </div>
+      <div class="env" id="envInfo"></div>
+    </div>
+  </section>
+
+
+  <section class="panel" id="playground" aria-label="小さな音楽言語プレイグラウンド">
+    <h2>🎹 小さな音楽言語プレイグラウンド</h2>
+    <p class="lede">文字で書いたパターンを鳴らし、鍵盤で弾いた音も文字として取り込めます。MIDI接続は上の「MIDIに接続」を使います（この欄自体は接続しません）。</p>
+    <div class="pg-now" id="pgNow">—</div>
+    <textarea id="pgSrc" aria-label="パターン">c5 e5 g5 e5 | a5 g5 e5 - | f5 a5 g5 e5 | d5 e5 c5 -</textarea>
+    <div class="pg-row">
+      <button class="btn primary" id="pgPlay" type="button">▶ 再生 / 停止</button>
+      <button class="btn" type="button" data-pg-preset="c4 e4 g4 [c5 e5 g5] - g4 e4 c4 -">和音</button>
+      <button class="btn" type="button" data-pg-preset="c5*3 e5*2 g5 a5 g5*2 e5 - d5 e5 c5*4">繰り返し</button>
+      <button class="btn" type="button" data-pg-preset="[c4 e4 g4] - [f4 a4 c5] - [g4 b4 d5] - [c5 e5 g5] -">コード進行</button>
+    </div>
+    <p class="pg-row">
+      <label>テンポ <input id="pgTempo" type="range" min="60" max="180" value="112"> <span id="pgBpm">112</span> BPM</label>
+      <label><input id="pgLoop" type="checkbox" checked> ループ</label>
+      <label><input id="pgRecord" type="checkbox"> 鍵盤入力を末尾に追加</label>
+    </p>
+    <p class="pg-note" id="pgMidiStatus">鍵盤入力待ち：上の「MIDIに接続」で許可すると、弾いた音がここに表示され、「鍵盤入力を末尾に追加」がONなら音名がパターン末尾に取り込まれます。テスター側の「発音」をONにすると鍵盤の音が二重に鳴ります。</p>
+    <h2 style="margin-top:16px">書き方</h2>
+    <ul>
+      <li><code>c5</code> <code>f#4</code> <code>bb3</code> … 音名＋オクターブ（省略時は4）</li>
+      <li><code>-</code> 休符、<code>|</code> 小節線（無視）</li>
+      <li><code>[c4 e4 g4]</code> 和音、<code>c5*3</code> 3回繰り返し</li>
+      <li>1トークン＝8分音符。再生中でも書き換えると次のループから反映されます。</li>
+    </ul>
+  </section>
+
+  <section class="panel rx" id="rxPanel" aria-label="実機メッセージ受信モニタ">
+    <div class="rx-head">
+      <h2>実機メッセージ受信モニタ</h2>
+      <div class="rx-state" id="rxState">未接続</div>
+    </div>
+    <div class="rx-main">
+      <div class="rx-count"><span id="rxCount">0</span><span class="unit"> 件（実機から受信）</span></div>
+    </div>
+    <div class="rx-last" id="rxLast">最後に受信した生メッセージ：まだ実機から1件も受信していません。</div>
+    <div class="rx-ports" id="rxPorts">監視中の入力ポート：なし（接続すると、見つかった全ての入力ポートを監視します）</div>
+    <div class="rx-hint" id="rxHint">
+      <b>接続済みなのに 0 件のままの場合</b>、信号がブラウザまで届いていません。鍵盤だけでなくジョイスティックとサステインボタンも試したうえで、次を確認してください。
+      <ul>
+        <li>microKEY 本体の OCTAVE ボタンのランプが点灯しているか（電源が入っているか）。USB ハブを介さず直結し、別の USB ポート・ケーブルも試す。</li>
+        <li>macOS の「Audio MIDI 設定」→ ウインドウ →「MIDI スタジオを表示」で microKEY を選び、MIDI 信号のテストで OS 側に信号が来ているか確認する。来ていなければ機器・ケーブル側の問題です。</li>
+        <li>DAW など他の MIDI アプリや、別の MIDI テスターのタブ／このページの別タブが開いていれば閉じる。このタブを前面・フォーカス状態にして「再スキャン（再接続）」を押す。</li>
+        <li>それでも 0 件なら USB を抜き差しし、監視中ポート一覧に再表示されるか見る。改善しなければ Chrome を再起動して再接続する。</li>
+      </ul>
+    </div>
+    <div class="rx-note">このカウンタは実機ポートから届いたメッセージだけを数えます（「表示テスト（疑似信号）」では増えません）。デバイス名・チャンネル・メッセージ種別によるフィルタは無く、届いた生バイト列は無条件にここへ表示され、受信ログにも残ります。</div>
+  </section>
+
+  <section class="panel diag" aria-label="許可ポップアップ診断">
+    <div class="diag-head">
+      <h2>許可ポップアップ診断</h2>
+      <button class="btn" id="diagCopyBtn" type="button">診断結果をコピー</button>
+    </div>
+    <p class="diag-summary" id="diagSummary">診断中…</p>
+    <dl class="diag-grid">
+      <div><dt>(1) navigator.requestMIDIAccess</dt><dd id="diagRequestMidi">確認中…</dd></div>
+      <div><dt>(2) window.isSecureContext</dt><dd id="diagSecure">確認中…</dd></div>
+      <div><dt>(3) iframe 内表示か（window.self !== window.top）</dt><dd id="diagIframe">確認中…</dd></div>
+      <div><dt>(4) featurePolicy.allowsFeature('midi')</dt><dd id="diagFeature">確認中…</dd></div>
+      <div><dt>(5) permissions.query({name:'midi', sysex:false}) の state</dt><dd id="diagPermission">確認中…</dd></div>
+      <div><dt>(6) location.origin ／ プロトコル</dt><dd id="diagOrigin">確認中…</dd></div>
+      <div><dt>(7) Chrome バージョン（userAgent から抽出）</dt><dd id="diagChrome">確認中…</dd></div>
+      <div><dt>直近の接続試行（エラーはここに残ります）</dt><dd id="diagAttempt">未実行。「MIDIに接続」を押すと結果がここに記録されます。</dd></div>
+    </dl>
+    <div class="diag-read">
+      <h3>判定の読み方</h3>
+      <ul>
+        <li><code>allowsFeature('midi') = false</code> の場合、親ページ（iframe 埋め込み側）の Permissions-Policy で遮断されているため、このページからは許可ポップアップ自体が出ません。親ページの iframe に <code>allow="midi"</code> が必要です。出ない場合は、このページを Chrome で直接開く（埋め込みでない表示にする）のが確実です。</li>
+        <li>permissions の state が <code>denied</code> の場合、このサイト（オリジン）で MIDI がブロック済みです。ポップアップは出ず即エラーになります。アドレスバー左のアイコン →「サイトの設定」から MIDI を「許可」に戻してください。</li>
+        <li>state が <code>prompt</code> なのにポップアップが出ない場合は別要因です。(4) が false でないか、ポップアップがアドレスバー付近や別ウィンドウの裏に出ていないか、Chrome の設定で MIDI の既定動作が「ブロック」になっていないかを確認してください。</li>
+        <li>state が <code>granted</code> なら許可済みなので、ポップアップが出ないのが正常です。「MIDIに接続」を押せばそのまま接続されます。</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div class="col">
+      <section class="panel" aria-label="最新の信号">
+        <h2>最新の信号</h2>
+        <div class="readout">
+          <div class="big" id="lastBig">—</div>
+          <div class="detail" id="lastDetail">まだ信号を受信していません</div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">受信メッセージ数</div><div class="v" id="statTotal">0</div></div>
+          <div class="stat"><div class="k">Note On 数</div><div class="v" id="statNotes">0</div></div>
+          <div class="stat"><div class="k">押下中のノート</div><div class="v" id="statActive">0</div></div>
+          <div class="stat"><div class="k">最終受信時刻</div><div class="v" id="statLast" style="font-size:15px;padding-top:4px">—</div></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="鍵盤表示">
+        <div class="kb-head">
+          <h2>鍵盤（ノート 0〜127）</h2>
+          <button class="btn" id="followBtn" type="button" aria-pressed="true">自動追従：ON</button>
+        </div>
+        <div class="kb-scroll" id="kbScroll"><div class="kb" id="kb"></div></div>
+        <div class="active-notes" id="activeNotes">押下中のノートはありません。横にスクロールすると全音域を見られます。</div>
+      </section>
+
+      <section class="panel" aria-label="コントローラの現在値">
+        <h2>コントローラの現在値</h2>
+        <div class="meters">
+          <div class="meter">
+            <div class="m-head"><span>ベロシティ（直近の Note On）</span><span class="val" id="velVal">—</span></div>
+            <div class="track"><div class="fill vel" id="velFill"></div></div>
+            <div class="m-note">0〜127。強く弾くほど大きくなります。</div>
+          </div>
+          <div class="meter">
+            <div class="m-head"><span>ピッチベンド</span><span class="val" id="bendVal">0</span></div>
+            <div class="track bend"><div class="center"></div><div class="fill bendfill" id="bendFill"></div></div>
+            <div class="m-note" id="bendNote">14bit値 8192（中央）／ −8192〜+8191 換算</div>
+          </div>
+          <div class="meter">
+            <div class="m-head"><span>モジュレーション（CC1）</span><span class="val" id="modVal">0</span></div>
+            <div class="track"><div class="fill" id="modFill"></div></div>
+            <div class="m-note">0〜127。ジョイスティックを奥（上）に倒すと上がります。</div>
+          </div>
+          <div class="meter">
+            <div class="m-head"><span>サステイン（CC64）</span><span class="val" id="susVal">0</span></div>
+            <div class="sustain-row">
+              <div class="sustain-lamp" id="susLamp" aria-hidden="true"></div>
+              <div class="sustain-text" id="susText">OFF</div>
+            </div>
+            <div class="m-note">値 64 以上で ON。microKEY のサステインボタンで切り替わります。</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="受信ログ">
+        <div class="log-head">
+          <h2>受信ログ（新しい順）</h2>
+          <div class="actions">
+            <button class="btn" id="pauseBtn" type="button" aria-pressed="false">一時停止</button>
+            <button class="btn" id="copyBtn" type="button">ログをコピー</button>
+            <button class="btn" id="clearBtn" type="button">クリア</button>
+          </div>
+        </div>
+        <div class="log" id="log" aria-live="off"><div class="log-empty">まだ受信していません。接続して鍵盤を弾くと、ここに時刻付きで並びます。</div></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-label="デバイス一覧">
+        <h2>デバイス一覧</h2>
+        <div class="dev-group">
+          <h3>入力デバイス（キーボード → ブラウザ）</h3>
+          <div id="inputList"><div class="empty">未接続です。「MIDIに接続」を押してください。</div></div>
+        </div>
+        <div class="dev-group">
+          <h3>出力デバイス（ブラウザ → 機器）</h3>
+          <div id="outputList"><div class="empty">未接続です。</div></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="KORG microKEY 確認チェックリスト">
+        <h2>KORG microKEY 確認チェックリスト</h2>
+        <div class="check-progress" id="checkProgress">0 / 6 項目を検出</div>
+        <ol class="checks" id="checks"></ol>
+        <p class="help" style="margin:10px 0 0">信号を検出すると自動でチェックが付きます。項目をタップすると手動でも切り替えられます。</p>
+      </section>
+
+      <section class="panel help" aria-label="うまくいかないとき">
+        <h2 style="color:var(--ink)">うまくいかないとき</h2>
+        <ul>
+          <li>ブラウザは <b>Chrome</b> を使ってください（Safari は Web MIDI 非対応です）。</li>
+          <li>許可ダイアログで「許可」を選んでください。拒否した場合は、アドレスバーのサイト設定から MIDI を許可し直せます（<code>chrome://settings/content/midi</code>）。</li>
+          <li>Chrome の設定に MIDI が見当たらない場合：設定画面上部の検索欄で「MIDI」と検索するか、<code>chrome://settings/content/midi</code> をアドレスバーに直接入力してください（ページ内のリンクからは開けません）。サイトごとの設定は、アドレスバー左のアイコン →「サイトの設定」でも確認できます。iframe 埋め込み表示では親サイトのオリジンに対して設定されるため、見ているドメインが埋め込み先かどうかも確認してください。</li>
+          <li>許可ポップアップは画面中央ではなく、アドレスバー付近に出ることがあります。別ウィンドウの裏に隠れていないか、Chrome のウィンドウが前面・フォーカス状態かも確認してください。</li>
+          <li>埋め込み表示（iframe）では、埋め込み側の許可ポリシーで MIDI が止められることがあります。その場合はこのページを Chrome で直接開いてください。切り分けは上の「許可ポップアップ診断」パネルでできます。失敗理由はエラー詳細と診断パネルの「直近の接続試行」に残ります。</li>
+          <li>それでも出ない場合は、シークレットウィンドウや別の Chrome プロフィールで開いてみてください。管理対象の Chrome（組織のポリシー）では MIDI が一律にブロックされていることがあります。</li>
+          <li>microKEY の USB ケーブルを抜き差しすると、一覧が自動で更新され、受信監視も自動で付け直されます。反応しないときは別の USB ポートも試してください。</li>
+          <li><b>「接続中」と出るのに鍵盤に反応しない場合</b>は、上の「実機メッセージ受信モニタ」を見てください。0 件のままなら信号自体がブラウザに届いていません（このページは全入力ポートを監視し、名前・チャンネルで弾くことはありません）。鍵盤だけでなくジョイスティック／サステインも試し、microKEY の OCTAVE ランプ点灯、USB 直結（ハブなし）、「Audio MIDI 設定」の MIDI スタジオでの信号テスト、他の MIDI アプリや別タブを閉じること、このタブを前面にして「再スキャン（再接続）」を押すことを順に確認してください。カウンタが増えれば受信経路は正常で、鍵盤表示・ログも連動します。</li>
+          <li>「発音：ON」にすると WebAudio で簡易的に音が鳴ります（初期 OFF・音量控えめ）。音が出ない場合は Mac の出力先と音量を確認してください。</li>
+        </ul>
+      </section>
+    </div>
+  </div>
 </main>
+
 <script>
-const $=id=>document.getElementById(id);
-let ctx, playing=false, timer=null, step=0, events=[];
-const semis={c:0,d:2,e:4,f:5,g:7,a:9,b:11};
-function noteToMidi(tok){
-  const m=tok.toLowerCase().match(/^([a-g])(#|b)?(\d)?$/); if(!m) return null;
-  let n=semis[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0);
-  return 12*((m[3]?+m[3]:4)+1)+n;
-}
-function parse(src){
-  const toks=src.replace(/\|/g,' ').match(/\[[^\]]+\](?:\*\d+)?|\S+/g)||[];
-  const out=[];
-  for(const raw of toks){
-    const m=raw.match(/^(.*)\*(\d+)$/); const body=m?m[1]:raw, rep=m?+m[2]:1;
-    for(let r=0;r<rep;r++){
-      if(body==='-'){out.push({label:'-',notes:[]});continue;}
-      if(body.startsWith('[')){
-        const inner=body.slice(1,-1).trim().split(/\s+/);
-        out.push({label:body,notes:inner.map(noteToMidi).filter(x=>x!==null)});
-      }else{
-        const n=noteToMidi(body); if(n!==null) out.push({label:body,notes:[n]});
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  var CC_NAMES = {
+    0:"バンクセレクト MSB",1:"モジュレーション",2:"ブレス",4:"フット",5:"ポルタメントタイム",
+    6:"データエントリー MSB",7:"ボリューム",8:"バランス",10:"パン",11:"エクスプレッション",
+    32:"バンクセレクト LSB",38:"データエントリー LSB",64:"サステイン（ダンパー）",65:"ポルタメント",
+    66:"ソステヌート",67:"ソフトペダル",68:"レガート",69:"ホールド2",70:"サウンドバリエーション",
+    71:"レゾナンス",72:"リリースタイム",73:"アタックタイム",74:"カットオフ",75:"ディケイタイム",
+    76:"ビブラートレート",77:"ビブラートデプス",78:"ビブラートディレイ",84:"ポルタメントコントロール",
+    91:"リバーブセンド",93:"コーラスセンド",94:"ディレイセンド",95:"フェイザーセンド",
+    96:"データインクリメント",97:"データデクリメント",98:"NRPN LSB",99:"NRPN MSB",
+    100:"RPN LSB",101:"RPN MSB",120:"オールサウンドオフ",121:"リセットオールコントローラ",
+    122:"ローカルコントロール",123:"オールノートオフ",124:"オムニオフ",125:"オムニオン",
+    126:"モノモード",127:"ポリモード"
+  };
+  function noteName(n){ return NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1); }
+  function hex2(b){ return ("0" + b.toString(16).toUpperCase()).slice(-2); }
+  function hexBytes(bytes){ return bytes.map(hex2).join(" "); }
+  function nowTime(){
+    var d = new Date();
+    function p(v,l){ return ("00" + v).slice(-(l||2)); }
+    return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + "." + p(d.getMilliseconds(),3);
+  }
+
+  /* ---------- environment line ---------- */
+  var hasMidi = typeof navigator !== "undefined" && typeof navigator.requestMIDIAccess === "function";
+  $("envInfo").textContent =
+    "Web MIDI API: " + (hasMidi ? "利用可能" : "このブラウザでは利用不可") +
+    " ／ セキュアコンテキスト: " + (window.isSecureContext ? "はい" : "いいえ") +
+    " ／ 埋め込み表示: " + (window.top !== window.self ? "はい（iframe内）" : "いいえ") +
+    " ／ UA: " + navigator.userAgent;
+  if (!hasMidi) {
+    setStatus("err", "このブラウザは Web MIDI に対応していません",
+      "Chrome（デスクトップ版）で開いてください。Safari や一部の埋め込みブラウザでは navigator.requestMIDIAccess がありません。");
+  }
+
+  /* ---------- permission diagnostics ---------- */
+  var diag = {
+    requestMidi: hasMidi ? "あり（関数として利用可能）" : "なし（このブラウザでは利用不可）",
+    secure: window.isSecureContext ? "true（セキュアコンテキスト）" : "false（非セキュア。Web MIDI は使えません）",
+    iframe: "", feature: "", permission: "確認中…",
+    origin: (location.origin || "(origin なし)") + " ／ protocol: " + location.protocol,
+    chrome: "", attempt: "未実行。「MIDIに接続」を押すと結果がここに記録されます。"
+  };
+  var diagFeatureValue = null;   // true / false / null(判定不可)
+  var diagPermissionState = null; // granted / prompt / denied / null
+  var diagAttemptPending = false;
+  var inIframe = false;
+  (function computeDiagStatic(){
+    try {
+      inIframe = window.self !== window.top;
+    } catch (e) {
+      inIframe = true;
+      diag.iframe = "判定時にアクセス不可（" + (e && e.name ? e.name : "エラー") + "）。iframe 内とみなします";
+    }
+    if (!diag.iframe) {
+      if (!inIframe) {
+        diag.iframe = "いいえ（トップレベル表示）";
+      } else {
+        var parentNote;
+        try {
+          // クロスオリジンの親では document へのアクセスが例外になる（または null）
+          parentNote = window.top.document
+            ? "親ページへアクセス可能（同一オリジン）"
+            : "親ページへアクセス不可（クロスオリジン）";
+        } catch (e2) {
+          parentNote = "親ページへアクセス不可（クロスオリジン）";
+        }
+        diag.iframe = "はい（iframe 内）／ " + parentNote;
+      }
+    }
+    var fp = document.featurePolicy || document.permissionsPolicy;
+    var fpName = document.featurePolicy ? "document.featurePolicy" : "document.permissionsPolicy";
+    if (fp && typeof fp.allowsFeature === "function") {
+      try {
+        diagFeatureValue = fp.allowsFeature("midi");
+        diag.feature = String(diagFeatureValue) + "（" + fpName + " で判定）" +
+          (diagFeatureValue ? "" : " — 親ページの Permissions-Policy で遮断され、許可ポップアップは出ません");
+      } catch (e3) {
+        diag.feature = "判定エラー: " + (e3 && e3.name ? e3.name : "不明") +
+          (e3 && e3.message ? " — " + e3.message : "");
+      }
+    } else {
+      diag.feature = "判定不可（featurePolicy / permissionsPolicy API がありません）";
+    }
+    var ua = navigator.userAgent || "";
+    var edge = ua.match(/Edg\/([0-9.]+)/);
+    var chromeM = ua.match(/(?:Chrome|CriOS)\/([0-9.]+)/);
+    if (edge && chromeM) diag.chrome = "Edge " + edge[1] + "（Chromium " + chromeM[1] + "）";
+    else if (chromeM) diag.chrome = "Chrome " + chromeM[1];
+    else diag.chrome = "検出不可（Chrome 系ではない可能性）／ UA: " + ua;
+  })();
+  function diagClassFor(key){
+    if (key === "requestMidi") return hasMidi ? "ok" : "bad";
+    if (key === "secure") return window.isSecureContext ? "ok" : "bad";
+    if (key === "iframe") return inIframe ? "warn" : "ok";
+    if (key === "feature") return diagFeatureValue === false ? "bad" : diagFeatureValue === true ? "ok" : "warn";
+    if (key === "permission") {
+      return diagPermissionState === "granted" ? "ok"
+        : diagPermissionState === "denied" ? "bad"
+        : diagPermissionState === "prompt" ? "warn" : "";
+    }
+    if (key === "attempt") return /^エラー/.test(diag.attempt) ? "bad" : /^成功/.test(diag.attempt) ? "ok" : "";
+    return "";
+  }
+  function renderDiag(){
+    var map = { requestMidi:"diagRequestMidi", secure:"diagSecure", iframe:"diagIframe",
+      feature:"diagFeature", permission:"diagPermission", origin:"diagOrigin",
+      chrome:"diagChrome", attempt:"diagAttempt" };
+    Object.keys(map).forEach(function(key){
+      var el = $(map[key]);
+      if (!el) return;
+      el.textContent = diag[key];
+      el.className = diagClassFor(key);
+    });
+    var summary = $("diagSummary"), text, cls;
+    if (!hasMidi) {
+      text = "判定: このブラウザには Web MIDI API がありません。デスクトップ版 Chrome で開いてください（Safari は非対応）。";
+      cls = "bad";
+    } else if (!window.isSecureContext) {
+      text = "判定: セキュアコンテキストではないため Web MIDI は使えません。https のページで開いてください。";
+      cls = "bad";
+    } else if (diagFeatureValue === false) {
+      text = "判定: allowsFeature('midi') = false。親ページ（iframe 埋め込み側）の Permissions-Policy で遮断されているため、このページからは許可ポップアップが出ません。Chrome の設定を探しても直りません。埋め込みでない表示で直接開くか、親ページの iframe に allow=\"midi\" を付けてください。";
+      cls = "bad";
+    } else if (diagPermissionState === "denied") {
+      text = "判定: permissions state = denied。このサイトで MIDI がブロック済みのためポップアップは出ません。アドレスバー左のアイコン →「サイトの設定」から MIDI を「許可」に戻してください。";
+      cls = "bad";
+    } else if (diagPermissionState === "granted") {
+      text = "判定: permissions state = granted（許可済み）。ポップアップが出ないのが正常です。「MIDIに接続」を押せばそのまま接続されます。";
+      cls = "good";
+    } else if (diagPermissionState === "prompt") {
+      text = "判定: permissions state = prompt。本来は「MIDIに接続」を押すと許可ポップアップが出るはずです。出ない場合は、ポップアップがアドレスバー付近・別ウィンドウの裏にないか、Chrome 設定で MIDI の既定動作が「ブロック」になっていないかを確認してください。";
+      cls = "warn";
+    } else {
+      text = "判定: permissions の state を取得できませんでした（下の (5) を参照）。「MIDIに接続」を押した結果が「直近の接続試行」に残るので、それで切り分けてください。";
+      cls = "warn";
+    }
+    summary.textContent = text;
+    summary.className = "diag-summary " + cls;
+  }
+  function recordDiagAttempt(kind, err){
+    diagAttemptPending = kind === "pending";
+    var time = nowTime();
+    if (kind === "pending") {
+      diag.attempt = "接続試行中（" + time + " に requestMIDIAccess を呼び出し、応答待ち）。許可ポップアップが出ているはずの状態です。";
+    } else if (kind === "success") {
+      diag.attempt = "成功（" + time + "）。MIDI アクセスを取得しました。";
+    } else if (kind === "error") {
+      diag.attempt = "エラー（" + time + "）\nname: " + (err && err.name ? err.name : "(なし)") +
+        "\nmessage: " + (err && err.message ? err.message : String(err || ""));
+    }
+    renderDiag();
+  }
+  (function queryMidiPermission(){
+    if (!navigator.permissions || typeof navigator.permissions.query !== "function") {
+      diag.permission = "判定不可（navigator.permissions API がありません）";
+      renderDiag();
+      return;
+    }
+    var p;
+    try {
+      p = navigator.permissions.query({ name: "midi", sysex: false });
+    } catch (e) {
+      diag.permission = "取得エラー: " + (e && e.name ? e.name : "不明") +
+        (e && e.message ? " — " + e.message : "");
+      renderDiag();
+      return;
+    }
+    p.then(function(status){
+      function apply(){
+        diagPermissionState = status.state;
+        diag.permission = status.state +
+          (status.state === "granted" ? "（許可済み。ポップアップは出ません）"
+            : status.state === "denied" ? "（ブロック済み。サイト設定で許可に戻してください）"
+            : status.state === "prompt" ? "（未決定。接続時にポップアップが出るはずです）" : "");
+        renderDiag();
+      }
+      apply();
+      if (typeof status.addEventListener === "function") status.addEventListener("change", apply);
+      else status.onchange = apply;
+    }, function(e){
+      diag.permission = "取得エラー: " + (e && e.name ? e.name : "不明") +
+        (e && e.message ? " — " + e.message : "");
+      renderDiag();
+    });
+  })();
+  $("diagCopyBtn").addEventListener("click", function(){
+    var btn = this;
+    var text = [
+      "MIDI 許可ポップアップ診断（" + nowTime() + "）",
+      $("diagSummary").textContent,
+      "(1) navigator.requestMIDIAccess: " + diag.requestMidi,
+      "(2) window.isSecureContext: " + diag.secure,
+      "(3) iframe内か: " + diag.iframe,
+      "(4) featurePolicy.allowsFeature('midi'): " + diag.feature,
+      "(5) permissions.query({name:'midi', sysex:false}).state: " + diag.permission,
+      "(6) protocol: " + location.protocol + "（origin は画面表示のみ。コピーには含めていません）",
+      "(7) Chromeバージョン: " + diag.chrome,
+      "直近の接続試行: " + diag.attempt,
+      "userAgent: " + navigator.userAgent
+    ].join("\n");
+    function done(ok){
+      btn.textContent = ok ? "コピーしました" : "コピーできませんでした";
+      setTimeout(function(){ btn.textContent = "診断結果をコピー"; }, 1800);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ fallback(); });
+    } else fallback();
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      ta.remove(); done(ok);
+    }
+  });
+  renderDiag();
+
+  function setStatus(kind, title, sub){
+    $("lamp").className = "lamp" + (kind === "on" ? " on" : kind === "err" ? " err" : "");
+    $("statusTitle").textContent = title;
+    $("statusSub").textContent = sub;
+  }
+
+  /* ---------- keyboard ---------- */
+  var WHITE_W = 30, BLACK_W = 19;
+  var keyEls = {};
+  (function buildKeyboard(){
+    var kb = $("kb"), whiteCount = 0, i, isBlack;
+    var blackSet = {1:1,3:1,6:1,8:1,10:1};
+    for (i = 0; i < 128; i++) {
+      isBlack = !!blackSet[i % 12];
+      var el = document.createElement("div");
+      if (isBlack) {
+        el.className = "key-b";
+        el.style.width = BLACK_W + "px";
+        el.style.left = (whiteCount * WHITE_W - BLACK_W / 2) + "px";
+      } else {
+        el.className = "key-w";
+        el.style.width = WHITE_W + "px";
+        el.style.left = (whiteCount * WHITE_W) + "px";
+        if (i % 12 === 0) {
+          var lbl = document.createElement("span");
+          lbl.className = "lbl"; lbl.textContent = noteName(i);
+          el.appendChild(lbl);
+        }
+        whiteCount++;
+      }
+      el.title = noteName(i) + "（ノート " + i + "）";
+      kb.appendChild(el);
+      keyEls[i] = el;
+    }
+    kb.style.width = (whiteCount * WHITE_W) + "px";
+    // start scrolled around middle C (60)
+    requestAnimationFrame(function(){ centerKey(60, false); });
+  })();
+  function centerKey(note, smooth){
+    var sc = $("kbScroll"), el = keyEls[note];
+    if (!el) return;
+    var target = el.offsetLeft + el.offsetWidth / 2 - sc.clientWidth / 2;
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sc.scrollTo({ left: Math.max(0, target), behavior: (smooth && !reduce) ? "smooth" : "auto" });
+  }
+  var follow = true;
+  $("followBtn").addEventListener("click", function(){
+    follow = !follow;
+    this.setAttribute("aria-pressed", String(follow));
+    this.textContent = "自動追従：" + (follow ? "ON" : "OFF");
+  });
+
+  /* ---------- checklist ---------- */
+  var CHECKS = [
+    { id:"keys",    title:"鍵盤を弾く", desc:"Note On / Note Off が届き、鍵盤表示が光ること。" },
+    { id:"vel",     title:"ベロシティの強弱", desc:"弱く弾いたときと強く弾いたときで、ベロシティ値が変わること（差が30以上で自動検出）。" },
+    { id:"bend",    title:"ジョイスティック左右（ピッチベンド）", desc:"左右に倒すとピッチベンド値が中央から動くこと。" },
+    { id:"mod",     title:"ジョイスティック奥（モジュレーション）", desc:"奥（上）に倒すと CC1 の値が上がること。" },
+    { id:"sustain", title:"サステインボタン", desc:"押すと CC64 が ON（64以上）になり、離すと OFF に戻ること。" },
+    { id:"octave",  title:"オクターブ切替", desc:"OCTAVE ボタンで切り替えたあと、同じ鍵盤の音名のオクターブがずれること（同じ音名が12半音離れて届くと自動検出）。" }
+  ];
+  var checkState = {}; // id -> {done, manual}
+  (function buildChecks(){
+    var ol = $("checks");
+    CHECKS.forEach(function(c){
+      checkState[c.id] = { done:false, manual:false };
+      var li = document.createElement("li");
+      li.id = "check-" + c.id;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.innerHTML = '<span class="mark" aria-hidden="true">✓</span><span class="c-body">' +
+        '<span class="c-title"></span><br><span class="c-desc"></span><br>' +
+        '<span class="c-state">未検出（タップで手動確認）</span></span>';
+      btn.querySelector(".c-title").textContent = c.title;
+      btn.querySelector(".c-desc").textContent = c.desc;
+      btn.addEventListener("click", function(){
+        var s = checkState[c.id];
+        s.done = !s.done; s.manual = s.done;
+        renderCheck(c.id);
+      });
+      li.appendChild(btn);
+      ol.appendChild(li);
+    });
+  })();
+  function renderCheck(id){
+    var s = checkState[id], li = $("check-" + id);
+    li.className = s.done ? "done" : "";
+    li.querySelector(".c-state").textContent = s.done
+      ? (s.manual ? "手動で確認済み" : "信号を検出しました")
+      : "未検出（タップで手動確認）";
+    var n = CHECKS.filter(function(c){ return checkState[c.id].done; }).length;
+    $("checkProgress").textContent = n + " / " + CHECKS.length + " 項目を検出" +
+      (n === CHECKS.length ? " — すべて確認できました" : "");
+  }
+  function autoCheck(id){
+    var s = checkState[id];
+    if (!s.done) { s.done = true; s.manual = false; renderCheck(id); }
+  }
+
+  /* ---------- state ---------- */
+  var midiAccess = null;
+  var seenPorts = {}; // "in:id" -> {type,name,manufacturer,state,connection,id}
+  var activeNotes = {}; // "ch-note" -> {note,ch,vel}
+  var sustainByCh = {};
+  var bendByCh = {};
+  var modByCh = {};
+  var totalCount = 0, noteOnCount = 0;
+  var logLines = []; // chronological plain-text lines for copy
+  var logPaused = false;
+  var velMin = null, velMax = null;
+  var pitchClassNotes = {}; // pc -> {note:true}
+  /* real-device reception monitor (demo signals never touch these) */
+  var realCount = 0;
+  var lastRaw = null; // {time, hex, portName, byteLength}
+  var connectedAt = null;
+  var portHandlers = {}; // input port id -> {port, handler, count, opening}
+
+  function renderRx(){
+    $("rxCount").textContent = String(realCount);
+    $("rxLast").textContent = lastRaw
+      ? "最後に受信した生メッセージ：" + lastRaw.hex + "（" + lastRaw.byteLength + " バイト）／ ポート: " +
+        lastRaw.portName + " ／ 時刻: " + lastRaw.time
+      : "最後に受信した生メッセージ：まだ実機から1件も受信していません。";
+    var ids = Object.keys(portHandlers);
+    $("rxPorts").textContent = ids.length
+      ? "監視中の入力ポート（全て onmidimessage 設定済み）：" + ids.map(function(id){
+          var r = portHandlers[id];
+          return (r.port.name || "(名称なし)") + " [state: " + r.port.state +
+            " / connection: " + r.port.connection + " / 受信 " + r.count + " 件]";
+        }).join("　")
+      : "監視中の入力ポート：なし（接続すると、見つかった全ての入力ポートを監視します）";
+    var panel = $("rxPanel"), state = $("rxState"), hint = $("rxHint");
+    if (!midiAccess) {
+      panel.className = "panel rx";
+      state.className = "rx-state";
+      state.textContent = "未接続";
+      hint.className = "rx-hint";
+    } else if (realCount === 0) {
+      var secs = connectedAt ? Math.max(0, Math.floor((Date.now() - connectedAt) / 1000)) : 0;
+      panel.className = "panel rx rx-wait";
+      state.className = "rx-state wait";
+      state.textContent = "接続済み・受信待ち（接続から " + secs + " 秒、まだ 0 件）";
+      hint.className = "rx-hint show";
+    } else {
+      panel.className = "panel rx rx-on";
+      state.className = "rx-state on";
+      state.textContent = "受信中（最終受信 " + (lastRaw ? lastRaw.time : "—") + "）";
+      hint.className = "rx-hint";
+    }
+  }
+  // 1秒ごとに受信待ち経過時間を更新し、2秒ごとに未バインド／閉じたポートが無いか点検する
+  setInterval(function(){ if (midiAccess) renderRx(); }, 1000);
+  setInterval(function(){
+    if (!midiAccess) return;
+    var needsBind = false;
+    midiAccess.inputs.forEach(function(port){
+      var rec = portHandlers[port.id];
+      if (!rec || rec.port !== port || port.onmidimessage !== rec.handler) needsBind = true;
+      if (port.state === "connected" && port.connection === "closed") needsBind = true;
+    });
+    if (needsBind) bindInputs();
+  }, 2000);
+
+  /* ---------- WebAudio (optional, default OFF) ---------- */
+  var audio = { on:false, ctx:null, master:null, voices:{}, pending:{} };
+  $("soundBtn").addEventListener("click", function(){
+    audio.on = !audio.on;
+    this.setAttribute("aria-pressed", String(audio.on));
+    this.textContent = "発音：" + (audio.on ? "ON" : "OFF");
+    if (audio.on) {
+      if (!audio.ctx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) { audio.on = false; this.textContent = "発音：非対応"; return; }
+        audio.ctx = new AC();
+        var comp = audio.ctx.createDynamicsCompressor();
+        audio.master = audio.ctx.createGain();
+        audio.master.gain.value = 0.14; // 音量控えめ
+        audio.master.connect(comp); comp.connect(audio.ctx.destination);
+      }
+      audio.ctx.resume();
+    } else {
+      Object.keys(audio.voices).forEach(function(k){ stopVoice(k, true); });
+      audio.pending = {};
+    }
+  });
+  function freqOf(note){ return 440 * Math.pow(2, (note - 69) / 12); }
+  function startVoice(ch, note, vel){
+    if (!audio.on || !audio.ctx) return;
+    var key = ch + "-" + note;
+    stopVoice(key, true);
+    var t = audio.ctx.currentTime;
+    var osc = audio.ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.value = freqOf(note);
+    var bend = bendByCh[ch] || 0;
+    osc.detune.value = (bend / 8192) * 200;
+    var lfo = audio.ctx.createOscillator();
+    lfo.frequency.value = 5.5;
+    var lfoGain = audio.ctx.createGain();
+    lfoGain.gain.value = ((modByCh[ch] || 0) / 127) * 35;
+    lfo.connect(lfoGain); lfoGain.connect(osc.detune);
+    var g = audio.ctx.createGain();
+    var peak = 0.15 + (vel / 127) * 0.85;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.12, peak * 0.55), t + 0.35);
+    osc.connect(g); g.connect(audio.master);
+    osc.start(t); lfo.start(t);
+    audio.voices[key] = { osc:osc, gain:g, lfo:lfo, lfoGain:lfoGain, ch:ch };
+    delete audio.pending[key];
+  }
+  function stopVoice(key, immediate){
+    var v = audio.voices[key];
+    if (!v) return;
+    delete audio.voices[key];
+    var t = audio.ctx.currentTime;
+    try {
+      v.gain.gain.cancelScheduledValues(t);
+      v.gain.gain.setTargetAtTime(0, t, immediate ? 0.015 : 0.06);
+      v.osc.stop(t + 0.4); v.lfo.stop(t + 0.4);
+    } catch (e) { /* already stopped */ }
+  }
+  function releaseVoice(ch, note){
+    var key = ch + "-" + note;
+    if (sustainByCh[ch]) { audio.pending[key] = true; return; }
+    stopVoice(key, false);
+  }
+  function sustainReleased(ch){
+    Object.keys(audio.pending).forEach(function(key){
+      if (key.split("-")[0] === String(ch) && !activeNotes[key]) {
+        delete audio.pending[key];
+        stopVoice(key, false);
+      }
+    });
+  }
+
+  /* ---------- indicators ---------- */
+  function setVelocity(vel){
+    $("velVal").textContent = String(vel);
+    $("velFill").style.width = (vel / 127 * 100) + "%";
+  }
+  function setBend(signed, raw14){
+    $("bendVal").textContent = (signed > 0 ? "+" : "") + signed;
+    var pct = (signed / 8192) * 50; // -50..+50 (% of track)
+    var fill = $("bendFill");
+    if (pct >= 0) { fill.style.left = "50%"; fill.style.width = pct + "%"; }
+    else { fill.style.left = (50 + pct) + "%"; fill.style.width = (-pct) + "%"; }
+    $("bendNote").textContent = "14bit値 " + raw14 + " ／ −8192〜+8191 換算で " + (signed > 0 ? "+" : "") + signed;
+  }
+  function setMod(v){
+    $("modVal").textContent = String(v);
+    $("modFill").style.width = (v / 127 * 100) + "%";
+  }
+  function setSustain(v){
+    $("susVal").textContent = String(v);
+    var on = v >= 64;
+    $("susLamp").className = "sustain-lamp" + (on ? " on" : "");
+    $("susText").textContent = on ? "ON" : "OFF";
+  }
+  function renderActiveNotes(){
+    var list = Object.keys(activeNotes).map(function(k){ return activeNotes[k]; })
+      .sort(function(a,b){ return a.note - b.note; });
+    $("statActive").textContent = String(list.length);
+    $("activeNotes").innerHTML = list.length
+      ? "押下中：<b>" + list.map(function(n){
+          return noteName(n.note) + "（" + n.note + ", vel " + n.vel + ", ch " + n.ch + "）";
+        }).join("　") + "</b>"
+      : "押下中のノートはありません。横にスクロールすると全音域を見られます。";
+  }
+
+  /* ---------- log ---------- */
+  var pausedRows = []; // 一時停止中に届いた行（再開時にまとめて表示する）
+  function addLog(time, kind, kindClass, text, source){
+    logLines.push("[" + time + "] " + kind + " " + text + (source ? "  <" + source + ">" : ""));
+    if (logLines.length > 1000) logLines.splice(0, logLines.length - 1000);
+    var log = $("log");
+    var empty = log.querySelector(".log-empty");
+    if (empty) empty.remove();
+    var row = document.createElement("div");
+    row.className = "row";
+    var t = document.createElement("span"); t.className = "t"; t.textContent = time;
+    var k = document.createElement("span"); k.className = "kind " + (kindClass || ""); k.textContent = kind;
+    var m = document.createElement("span"); m.textContent = text;
+    row.appendChild(t); row.appendChild(k); row.appendChild(m);
+    if (source) {
+      var s = document.createElement("span"); s.className = "src"; s.textContent = "<" + source + ">";
+      row.appendChild(s);
+    }
+    if (logPaused) { // 表示だけ止める。記録と受信カウンタは止めない
+      pausedRows.push(row);
+      if (pausedRows.length > 400) pausedRows.splice(0, pausedRows.length - 400);
+      return;
+    }
+    log.insertBefore(row, log.firstChild); // 新しい順
+    while (log.children.length > 400) log.removeChild(log.lastChild);
+  }
+  $("clearBtn").addEventListener("click", function(){
+    logLines = [];
+    pausedRows = [];
+    $("log").innerHTML = '<div class="log-empty">ログをクリアしました。</div>';
+  });
+  $("pauseBtn").addEventListener("click", function(){
+    logPaused = !logPaused;
+    this.setAttribute("aria-pressed", String(logPaused));
+    this.textContent = logPaused ? "再開（一時停止中）" : "一時停止";
+    if (!logPaused && pausedRows.length) {
+      var log = $("log");
+      var empty = log.querySelector(".log-empty");
+      if (empty) empty.remove();
+      pausedRows.forEach(function(row){ log.insertBefore(row, log.firstChild); });
+      pausedRows = [];
+      while (log.children.length > 400) log.removeChild(log.lastChild);
+    }
+  });
+  $("copyBtn").addEventListener("click", function(){
+    var btn = this;
+    var text = logLines.join("\n");
+    function done(ok){
+      btn.textContent = ok ? "コピーしました" : "コピーできませんでした";
+      setTimeout(function(){ btn.textContent = "ログをコピー"; }, 1800);
+    }
+    if (!text) { done(false); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ fallback(); });
+    } else fallback();
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      ta.remove(); done(ok);
+    }
+  });
+
+  /* ---------- message decoding ---------- */
+  function handleMessage(bytes, sourceName){
+    var time = nowTime();
+    totalCount++;
+    $("statTotal").textContent = String(totalCount);
+    $("statLast").textContent = time;
+    var status = bytes[0] || 0;
+    var cmd = status & 0xF0;
+    var ch = (status & 0x0F) + 1;
+    var d1 = bytes[1], d2 = bytes[2];
+    var kind, kindClass, big, detail;
+
+    if (cmd === 0x90 && d2 > 0) {
+      kind = "Note On"; kindClass = "noteon";
+      big = noteName(d1);
+      detail = "ノート " + d1 + " ／ ベロシティ " + d2 + " ／ ch " + ch + " ／ " + hexBytes(bytes);
+      noteOnCount++; $("statNotes").textContent = String(noteOnCount);
+      activeNotes[ch + "-" + d1] = { note:d1, ch:ch, vel:d2 };
+      var el = keyEls[d1];
+      if (el) { el.classList.add("active"); el.style.setProperty("--vel", String(0.35 + (d2 / 127) * 0.65)); }
+      setVelocity(d2);
+      if (follow) centerKey(d1, true);
+      autoCheck("keys");
+      velMin = velMin === null ? d2 : Math.min(velMin, d2);
+      velMax = velMax === null ? d2 : Math.max(velMax, d2);
+      if (velMax - velMin >= 30) autoCheck("vel");
+      var pc = d1 % 12;
+      pitchClassNotes[pc] = pitchClassNotes[pc] || {};
+      Object.keys(pitchClassNotes[pc]).forEach(function(other){
+        if (Math.abs(Number(other) - d1) >= 12) autoCheck("octave");
+      });
+      pitchClassNotes[pc][d1] = true;
+      startVoice(ch, d1, d2);
+      renderActiveNotes();
+    } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+      kind = "Note Off"; kindClass = "";
+      big = noteName(d1) + " OFF";
+      detail = "ノート " + d1 + " ／ リリースベロシティ " + (d2 || 0) + " ／ ch " + ch + " ／ " + hexBytes(bytes);
+      delete activeNotes[ch + "-" + d1];
+      var stillHeld = Object.keys(activeNotes).some(function(k){ return activeNotes[k].note === d1; });
+      if (!stillHeld && keyEls[d1]) keyEls[d1].classList.remove("active");
+      releaseVoice(ch, d1);
+      renderActiveNotes();
+    } else if (cmd === 0xB0) {
+      var ccName = CC_NAMES[d1] || "（名称未登録）";
+      kind = "Control Change"; kindClass = "cc";
+      big = "CC" + d1 + " " + ccName;
+      detail = "値 " + d2 + " ／ ch " + ch + " ／ " + hexBytes(bytes);
+      if (d1 === 1) { modByCh[ch] = d2; setMod(d2); if (d2 > 0) autoCheck("mod");
+        Object.keys(audio.voices).forEach(function(k){
+          if (audio.voices[k].ch === ch) audio.voices[k].lfoGain.gain.value = (d2 / 127) * 35;
+        });
+      }
+      if (d1 === 64) {
+        var wasOn = !!sustainByCh[ch];
+        sustainByCh[ch] = d2 >= 64;
+        setSustain(d2);
+        if (d2 >= 64) autoCheck("sustain");
+        if (wasOn && d2 < 64) sustainReleased(ch);
+      }
+      if (d1 === 123 || d1 === 120) { // all notes/sound off
+        Object.keys(activeNotes).forEach(function(k){
+          if (activeNotes[k].ch === ch) { keyEls[activeNotes[k].note].classList.remove("active"); delete activeNotes[k]; }
+        });
+        renderActiveNotes();
+      }
+    } else if (cmd === 0xE0) {
+      var raw14 = ((d2 || 0) << 7) | (d1 || 0);
+      var signed = raw14 - 8192;
+      kind = "Pitch Bend"; kindClass = "bend";
+      big = "Bend " + (signed > 0 ? "+" : "") + signed;
+      detail = "14bit値 " + raw14 + " ／ ch " + ch + " ／ " + hexBytes(bytes);
+      bendByCh[ch] = signed;
+      setBend(signed, raw14);
+      if (Math.abs(signed) > 200) autoCheck("bend");
+      Object.keys(audio.voices).forEach(function(k){
+        if (audio.voices[k].ch === ch) audio.voices[k].osc.detune.value = (signed / 8192) * 200;
+      });
+    } else if (cmd === 0xC0) {
+      kind = "Program Change"; kindClass = "cc";
+      big = "Program " + d1;
+      detail = "プログラム番号 " + d1 + "（表示上 " + (d1 + 1) + "）／ ch " + ch + " ／ " + hexBytes(bytes);
+    } else if (cmd === 0xD0) {
+      kind = "Channel Aftertouch"; kindClass = "cc";
+      big = "Aftertouch " + d1;
+      detail = "圧力 " + d1 + " ／ ch " + ch + " ／ " + hexBytes(bytes);
+    } else if (cmd === 0xA0) {
+      kind = "Poly Aftertouch"; kindClass = "cc";
+      big = noteName(d1) + " AT " + d2;
+      detail = "ノート " + d1 + " ／ 圧力 " + d2 + " ／ ch " + ch + " ／ " + hexBytes(bytes);
+    } else {
+      var sysNames = {0xF0:"SysEx",0xF1:"MTC Quarter Frame",0xF2:"Song Position",0xF3:"Song Select",
+        0xF6:"Tune Request",0xF7:"SysEx End",0xF8:"Timing Clock",0xFA:"Start",0xFB:"Continue",
+        0xFC:"Stop",0xFE:"Active Sensing",0xFF:"Reset"};
+      kind = sysNames[status] || "その他";
+      kindClass = "sys";
+      big = kind;
+      detail = "生バイト列 " + hexBytes(bytes);
+    }
+    $("lastBig").textContent = big;
+    $("lastDetail").textContent = kind + " ／ " + detail;
+    addLog(time, kind, kindClass, detail.replace(/^.*?／ /, function(m){ return m; }), sourceName);
+  }
+
+  /* ---------- devices ---------- */
+  function rememberPort(type, port){
+    seenPorts[type + ":" + port.id] = {
+      type:type, id:port.id, name:port.name || "(名称なし)",
+      manufacturer:port.manufacturer || "(不明)",
+      state:port.state, connection:port.connection
+    };
+  }
+  function renderDevices(){
+    [["in", "inputList", "入力デバイスが見つかりません。microKEY を USB 接続すると自動で表示されます。"],
+     ["out", "outputList", "出力デバイスが見つかりません。"]].forEach(function(cfg){
+      var type = cfg[0], box = $(cfg[1]);
+      var ports = Object.keys(seenPorts).map(function(k){ return seenPorts[k]; })
+        .filter(function(p){ return p.type === type; });
+      if (!ports.length) { box.innerHTML = '<div class="empty"></div>'; box.firstChild.textContent = cfg[2]; return; }
+      box.innerHTML = "";
+      ports.sort(function(a,b){ return a.name.localeCompare(b.name); }).forEach(function(p){
+        var div = document.createElement("div");
+        div.className = "dev";
+        var head = document.createElement("div"); head.className = "d-name";
+        var nm = document.createElement("span"); nm.textContent = p.name;
+        var b1 = document.createElement("span");
+        b1.className = "badge " + p.state;
+        b1.textContent = p.state === "connected" ? "接続中" : "切断";
+        var b2 = document.createElement("span");
+        b2.className = "badge" + (p.connection === "open" ? " open" : "");
+        b2.textContent = "connection: " + p.connection;
+        head.appendChild(nm); head.appendChild(b1); head.appendChild(b2);
+        var dl = document.createElement("dl");
+        var rows = [["manufacturer", p.manufacturer], ["state", p.state],
+         ["connection", p.connection], ["id", p.id]];
+        if (p.type === "in") {
+          var rec = portHandlers[p.id];
+          rows.push(["受信監視", rec && rec.port.onmidimessage === rec.handler ? "onmidimessage 設定済み" : "未設定"]);
+          rows.push(["受信メッセージ数", String(rec ? rec.count : 0) + " 件"]);
+        }
+        rows.forEach(function(row){
+          var dt = document.createElement("dt"); dt.textContent = row[0];
+          var dd = document.createElement("dd"); dd.textContent = row[1];
+          dl.appendChild(dt); dl.appendChild(dd);
+        });
+        div.appendChild(head); div.appendChild(dl);
+        box.appendChild(div);
+      });
+    });
+    var connectedInputs = Object.keys(seenPorts).filter(function(k){
+      return seenPorts[k].type === "in" && seenPorts[k].state === "connected";
+    }).length;
+    $("noDeviceBox").className = "notice" + (midiAccess && connectedInputs === 0 ? " show" : "");
+    if (midiAccess) {
+      if (connectedInputs > 0) {
+        setStatus("on", "接続中（入力 " + connectedInputs + " 台）",
+          "鍵盤を弾くと信号が表示されます。デバイスの抜き差しは自動で反映されます。");
+      } else {
+        setStatus("", "許可済み・デバイス未接続",
+          "MIDI アクセスは許可されています。microKEY を USB 接続してください。");
       }
     }
   }
-  return out;
-}
-function ensureCtx(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended') ctx.resume(); }
-function tone(midi,when=0,dur=0.32,vel=0.5){
-  ensureCtx(); const t=ctx.currentTime+when;
-  const o=ctx.createOscillator(), g=ctx.createGain(), f=ctx.createBiquadFilter();
-  o.type='triangle'; o.frequency.value=440*Math.pow(2,(midi-69)/12);
-  f.type='lowpass'; f.frequency.value=2600;
-  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vel*0.35,t+0.01);
-  g.gain.exponentialRampToValueAtTime(0.001,t+dur);
-  o.connect(f).connect(g).connect(ctx.destination); o.start(t); o.stop(t+dur+0.05);
-}
-function tick(){
-  if(step===0) events=parse($('src').value);
-  if(!events.length){stop();return;}
-  const ev=events[step]; $('now').textContent=ev.label;
-  ev.notes.forEach(n=>tone(n,0,60/$('tempo').value/2*0.95));
-  step++;
-  if(step>=events.length){ step=0; if(!$('loop').checked){stop();return;} }
-  timer=setTimeout(tick,60/$('tempo').value/2*1000);
-}
-function stop(){playing=false;clearTimeout(timer);$('now').textContent='—';}
-$('play').onclick=()=>{ if(playing){stop();}else{playing=true;step=0;tick();} };
-$('tempo').oninput=e=>$('bpm').textContent=e.target.value;
-document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{$('src').value=b.dataset.preset;});
-const names=['c','c#','d','d#','e','f','f#','g','g#','a','a#','b'];
-$('midi').onclick=async()=>{
-  if(!navigator.requestMIDIAccess){$('midiStatus').textContent='このブラウザ／埋め込みではWeb MIDIが使えません。トップレベルで開いてください。';return;}
-  try{
-    const access=await navigator.requestMIDIAccess();
-    const inputs=[...access.inputs.values()];
-    $('midiStatus').textContent=inputs.length?('接続: '+inputs.map(i=>i.name).join(', ')):'MIDI入力が見つかりません。USBを挿し直してみてください。';
-    inputs.forEach(inp=>inp.onmidimessage=e=>{
-      const [st,note,vel]=e.data;
-      if((st&0xf0)===0x90&&vel>0){
-        tone(note,0,0.5,vel/127);
-        const label=names[note%12]+(Math.floor(note/12)-1);
-        $('now').textContent=label;
-        if($('record').checked) $('src').value=($('src').value.trim()+' '+label).trim();
+  /* 実機ポートから届いたメッセージは、名前・チャンネル・種別で一切弾かず、
+     まず生バイト列として数えて常時表示し、その後でデコード表示する。
+     デコードで例外が出ても生バイト列とエラーがログに残る。 */
+  function onRealMessage(port, ev){
+    var bytes = ev && ev.data ? Array.prototype.slice.call(ev.data) : [];
+    realCount++;
+    var rec = portHandlers[port.id];
+    if (rec && rec.port === port) rec.count++;
+    lastRaw = {
+      time: nowTime(),
+      hex: bytes.length ? hexBytes(bytes) : "(空のメッセージ)",
+      portName: port.name || "(名称なし)",
+      byteLength: bytes.length
+    };
+    renderRx();
+    try {
+      handleMessage(bytes, port.name || "入力デバイス");
+    } catch (err) {
+      addLog(lastRaw.time, "Raw", "sys",
+        "生バイト列 " + lastRaw.hex + "（デコード表示でエラー: " +
+        (err && err.name ? err.name : "不明") + " — " + (err && err.message ? err.message : String(err)) + "）",
+        port.name || "入力デバイス");
+    }
+    /* Integrated playground hook: forward raw bytes to the
+       music-language playground section, if present. */
+    if (window.__onMidiNote) {
+      try { window.__onMidiNote(bytes.slice()); } catch (e) {}
+    }
+  }
+  function bindInputs(){
+    if (!midiAccess) return;
+    midiAccess.inputs.forEach(function(port){
+      rememberPort("in", port);
+      var rec = portHandlers[port.id];
+      var isNewPortObject = !rec || rec.port !== port;
+      if (isNewPortObject) {
+        rec = {
+          port: port,
+          count: rec ? rec.count : 0,
+          opening: false,
+          handler: function(ev){ onRealMessage(port, ev); }
+        };
+        portHandlers[port.id] = rec;
+      }
+      // 毎回付け直す（同じ関数なので二重登録にはならない）。
+      // statechange で後から現れたポート・再接続したポートにもここで付く。
+      port.onmidimessage = rec.handler;
+      port.onstatechange = function(){ bindInputs(); };
+      if (isNewPortObject) {
+        addLog(nowTime(), "Device", "sys",
+          "受信監視を開始: " + (port.name || "(名称なし)") +
+          " ／ state: " + port.state + " ／ connection: " + port.connection +
+          "（onmidimessage 設定済み）", "入力");
+      }
+      // 明示的に open() する（onmidimessage 設定時の暗黙 open に頼らない）
+      if (port.state === "connected" && port.connection === "closed" && port.open && !rec.opening &&
+          (rec.openFailCount || 0) < 3) {
+        rec.opening = true;
+        var openPromise;
+        try { openPromise = port.open(); } catch (e) { openPromise = null; rec.opening = false; }
+        if (openPromise && typeof openPromise.then === "function") {
+          openPromise.then(function(){
+            rec.opening = false;
+            rememberPort("in", port);
+            addLog(nowTime(), "Device", "sys",
+              "open() 完了: " + (port.name || "(名称なし)") + " ／ connection: " + port.connection, "入力");
+            renderDevices(); renderRx();
+          }, function(err){
+            rec.opening = false;
+            rec.openFailCount = (rec.openFailCount || 0) + 1;
+            addLog(nowTime(), "Device", "sys",
+              "open() 失敗: " + (port.name || "(名称なし)") + " ／ " +
+              (err && err.name ? err.name : "不明") + " — " + (err && err.message ? err.message : String(err || "")), "入力");
+            renderDevices(); renderRx();
+          });
+        }
       }
     });
-  }catch(err){ $('midiStatus').textContent='MIDI接続エラー: '+err.message; }
-};
-</script></body></html>
+    midiAccess.outputs.forEach(function(port){ rememberPort("out", port); });
+    renderDevices();
+    renderRx();
+  }
+
+  /* ---------- connect ---------- */
+  function showError(err){
+    recordDiagAttempt("error", err);
+    var box = $("errorBox");
+    box.className = "alert show";
+    var lines = [];
+    if (err) {
+      lines.push("name: " + (err.name || "(なし)"));
+      lines.push("message: " + (err.message || String(err)));
+      if (err.code !== undefined) lines.push("code: " + err.code);
+    }
+    lines.push("requestMIDIAccess: " + (hasMidi ? "あり" : "なし"));
+    lines.push("isSecureContext: " + window.isSecureContext);
+    lines.push("iframe内: " + (window.top !== window.self));
+    $("errorDetail").textContent = lines.join("\n");
+    var hints = [];
+    var name = err && err.name;
+    if (!hasMidi) {
+      hints.push("このブラウザには Web MIDI API がありません。デスクトップ版 Chrome で開いてください（Safari は非対応）。");
+    } else if (name === "NotAllowedError" || name === "SecurityError") {
+      hints.push("MIDI へのアクセスが許可されませんでした。許可ダイアログで「許可」を選ぶか、chrome://settings/content/midi でこのサイトの MIDI を許可してください。");
+      if (window.top !== window.self) {
+        hints.push("埋め込み表示（iframe）の場合、埋め込み側が Permissions-Policy で midi を許可していないと、このエラーになります。その場合はページを Chrome で直接開いてください。");
+      }
+    } else if (name === "NotSupportedError") {
+      hints.push("この環境では MIDI がサポートされていません。Chrome の最新版かどうか確認してください。");
+    } else if (name === "InvalidStateError") {
+      hints.push("ページの状態により開始できませんでした。ページを再読み込みして、もう一度ボタンを押してください。");
+    } else {
+      hints.push("microKEY の USB 接続を確認し、ページを再読み込みしてからもう一度試してください。");
+      if (window.top !== window.self) {
+        hints.push("iframe 内で失敗する場合は、埋め込み側の許可ポリシーが原因のことがあります。Chrome で直接開いて確認してください。");
+      }
+    }
+    var ul = $("errorHints");
+    ul.innerHTML = "";
+    hints.forEach(function(h){
+      var li = document.createElement("li"); li.textContent = h; ul.appendChild(li);
+    });
+    setStatus("err", "接続に失敗しました", "エラー詳細と対処法を下に表示しています。");
+  }
+
+  $("connectBtn").addEventListener("click", function(){
+    var btn = this;
+    $("errorBox").className = "alert";
+    if (!hasMidi) {
+      showError({ name:"NotSupportedError", message:"navigator.requestMIDIAccess is not available in this browser." });
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "接続中…（許可ダイアログを確認）";
+    recordDiagAttempt("pending");
+    setTimeout(function(){
+      if (diagAttemptPending) {
+        diag.attempt += "\n8秒以上応答がありません。許可ポップアップがアドレスバー付近や別ウィンドウの裏に出ていないか、上の診断 (4)(5) を確認してください。";
+        renderDiag();
+      }
+    }, 8000);
+    navigator.requestMIDIAccess({ sysex:false }).then(function(access){
+      recordDiagAttempt("success");
+      midiAccess = access;
+      btn.disabled = false;
+      btn.textContent = "再スキャン（再接続）";
+      access.onstatechange = function(ev){
+        var port = ev.port;
+        var type = port.type === "input" ? "in" : "out";
+        rememberPort(type, port);
+        addLog(nowTime(), "Device", "sys",
+          (port.name || "(名称なし)") + " ／ state: " + port.state + " ／ connection: " + port.connection,
+          type === "in" ? "入力" : "出力");
+        bindInputs();
+      };
+      connectedAt = Date.now();
+      addLog(nowTime(), "Device", "sys", "MIDIアクセスを取得しました（sysex: false）", "");
+      bindInputs();
+      renderRx();
+    }, function(err){
+      btn.disabled = false;
+      btn.textContent = "MIDIに接続";
+      showError(err);
+    });
+  });
+
+  /* ---------- demo (simulated) ---------- */
+  var demoRunning = false;
+  $("demoBtn").addEventListener("click", function(){
+    if (demoRunning) return;
+    demoRunning = true;
+    var btn = this; btn.disabled = true; btn.textContent = "疑似信号を送信中…";
+    var seq = [
+      [0,    [0x90, 60, 42]], [260, [0x80, 60, 0]],
+      [340,  [0x90, 64, 96]], [620, [0x80, 64, 0]],
+      [700,  [0x90, 67, 118]], [760, [0xB0, 64, 127]],
+      [860,  [0xE0, 0x00, 0x60]], [1080, [0xE0, 0x00, 0x40]],
+      [1160, [0xB0, 1, 90]], [1420, [0xB0, 1, 0]],
+      [1500, [0x80, 67, 0]], [1600, [0xB0, 64, 0]],
+      [1700, [0x90, 72, 100]], [2050, [0x80, 72, 0]]
+    ];
+    seq.forEach(function(item){
+      setTimeout(function(){ handleMessage(item[1].slice(), "疑似信号（実機ではありません）"); }, item[0]);
+    });
+    setTimeout(function(){
+      demoRunning = false; btn.disabled = false; btn.textContent = "表示テスト（疑似信号）";
+    }, 2200);
+  });
+
+  renderActiveNotes();
+  renderRx();
+})();
+</script>
+
+<script>
+/* Music-language playground (integrated).
+   MIDI input arrives via window.__onMidiNote(bytes), called by the
+   tester's onRealMessage for every real-device message. This script
+   never calls requestMIDIAccess and never touches onmidimessage. */
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var ctx = null, playing = false, timer = null, step = 0, events = [];
+  var semis = {c:0,d:2,e:4,f:5,g:7,a:9,b:11};
+  var names = ['c','c#','d','d#','e','f','f#','g','g#','a','a#','b'];
+
+  function noteToMidi(tok){
+    var m = tok.toLowerCase().match(/^([a-g])(#|b)?(\d)?$/);
+    if (!m) return null;
+    var n = semis[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+    return 12 * ((m[3] ? +m[3] : 4) + 1) + n;
+  }
+  function parse(src){
+    var toks = src.replace(/\|/g, ' ').match(/\[[^\]]+\](?:\*\d+)?|\S+/g) || [];
+    var out = [];
+    toks.forEach(function(raw){
+      var m = raw.match(/^(.*)\*(\d+)$/);
+      var body = m ? m[1] : raw, rep = m ? +m[2] : 1;
+      for (var r = 0; r < rep; r++){
+        if (body === '-'){ out.push({label:'-', notes:[]}); continue; }
+        if (body.charAt(0) === '['){
+          var inner = body.slice(1, -1).trim().split(/\s+/);
+          out.push({label: body, notes: inner.map(noteToMidi).filter(function(x){ return x !== null; })});
+        } else {
+          var n = noteToMidi(body);
+          if (n !== null) out.push({label: body, notes: [n]});
+        }
+      }
+    });
+    return out;
+  }
+  function ensureCtx(){
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+  }
+  function tone(midi, when, dur, vel){
+    when = when || 0; dur = dur || 0.32; vel = (vel === undefined ? 0.5 : vel);
+    ensureCtx();
+    var t = ctx.currentTime + when;
+    var o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'triangle';
+    o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    f.type = 'lowpass'; f.frequency.value = 2600;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vel * 0.35, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(f); f.connect(g); g.connect(ctx.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function stop(){
+    playing = false;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    $('pgNow').textContent = '—';
+  }
+  function tick(){
+    if (step === 0) events = parse($('pgSrc').value);
+    if (!events.length){ stop(); return; }
+    var ev = events[step];
+    $('pgNow').textContent = ev.label;
+    var stepSec = 60 / $('pgTempo').value / 2;
+    ev.notes.forEach(function(n){ tone(n, 0, stepSec * 0.95); });
+    step++;
+    if (step >= events.length){
+      step = 0;
+      if (!$('pgLoop').checked){ stop(); return; }
+    }
+    timer = setTimeout(tick, stepSec * 1000);
+  }
+
+  $('pgPlay').addEventListener('click', function(){
+    if (playing){ stop(); }
+    else { playing = true; step = 0; tick(); }
+  });
+  $('pgTempo').addEventListener('input', function(e){
+    $('pgBpm').textContent = e.target.value;
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-pg-preset]'), function(b){
+    b.addEventListener('click', function(){ $('pgSrc').value = b.getAttribute('data-pg-preset'); });
+  });
+
+  /* Real-device note input, fed by the tester's receive path. */
+  window.__onMidiNote = function(bytes){
+    if (!bytes || bytes.length < 3) return;
+    var st = bytes[0], note = bytes[1], vel = bytes[2];
+    if ((st & 0xf0) === 0x90 && vel > 0){
+      tone(note, 0, 0.5, vel / 127);
+      var label = names[note % 12] + (Math.floor(note / 12) - 1);
+      $('pgNow').textContent = label;
+      $('pgMidiStatus').textContent = '鍵盤入力を受信中（直近: ' + label + '）。' +
+        ($('pgRecord').checked
+          ? '「鍵盤入力を末尾に追加」がONなので、音名をパターン末尾に取り込んでいます。'
+          : '取り込む場合は「鍵盤入力を末尾に追加」をONにしてください。');
+      if ($('pgRecord').checked){
+        $('pgSrc').value = ($('pgSrc').value.trim() + ' ' + label).trim();
+      }
+    }
+  };
+})();
+</script>
+</body>
+</html>
